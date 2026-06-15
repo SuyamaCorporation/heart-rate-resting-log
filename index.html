@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安静時心拍 30 日ログ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  .chart-wrap { overflow-x: auto; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+<header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+  <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+    <h1 class="text-lg md:text-xl font-bold">安静時心拍 30 日ログ</h1>
+    <span class="text-xs text-slate-500">app628</span>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 py-4 space-y-6">
+
+  <!-- Disclaimer -->
+  <section role="alert" class="bg-red-50 border-l-4 border-red-500 p-3 rounded">
+    <p class="font-semibold text-red-800 text-sm">⚠ 医学的助言ではありません</p>
+    <ul class="text-xs text-red-700 mt-1 list-disc pl-5 space-y-0.5">
+      <li>脈拍は活動・カフェイン・ストレス・睡眠で変動します</li>
+      <li>継続的な異常を感じる場合は医療機関を受診してください</li>
+      <li>家庭用測定機器には誤差があります</li>
+      <li>本ツールは記録補助のみを目的としています</li>
+    </ul>
+  </section>
+
+  <!-- Input form -->
+  <section class="bg-white rounded-lg shadow-sm border border-slate-200 p-4">
+    <h2 class="font-semibold mb-3">記録入力</h2>
+    <form id="entry-form" class="grid grid-cols-1 md:grid-cols-4 gap-3" autocomplete="off">
+      <div>
+        <label for="f-date" class="text-xs text-slate-600 block mb-1">日付</label>
+        <input id="f-date" type="date" required class="w-full border border-slate-300 rounded px-2 py-1.5 text-sm">
+      </div>
+      <div>
+        <label for="f-bpm" class="text-xs text-slate-600 block mb-1">安静時心拍 (bpm)</label>
+        <input id="f-bpm" type="number" min="20" max="220" step="1" required class="w-full border border-slate-300 rounded px-2 py-1.5 text-sm">
+      </div>
+      <div>
+        <label for="f-memo" class="text-xs text-slate-600 block mb-1">メモ</label>
+        <input id="f-memo" type="text" maxlength="100" class="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" placeholder="任意">
+      </div>
+      <div class="flex items-end">
+        <button type="submit" class="w-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded px-3 py-1.5">追加</button>
+      </div>
+    </form>
+    <p class="text-xs text-slate-500 mt-2">健康域目安 (成人): 60-100 bpm ／ 個人ベースライン = 過去 14 日平均</p>
+  </section>
+
+  <!-- Summary cards -->
+  <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
+    <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-3">
+      <p class="text-xs text-slate-500">30 日平均</p>
+      <p class="text-2xl font-bold" id="sum-30avg">—</p>
+      <p class="text-xs text-slate-400">bpm</p>
+    </div>
+    <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-3">
+      <p class="text-xs text-slate-500">直近 7 日平均</p>
+      <p class="text-2xl font-bold" id="sum-7avg">—</p>
+      <p class="text-xs text-slate-400">bpm</p>
+    </div>
+    <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-3">
+      <p class="text-xs text-slate-500">14 日ベースライン</p>
+      <p class="text-2xl font-bold" id="sum-baseline">—</p>
+      <p class="text-xs text-slate-400">bpm</p>
+    </div>
+    <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-3">
+      <p class="text-xs text-slate-500">記録数 (30日)</p>
+      <p class="text-2xl font-bold" id="sum-count">0</p>
+      <p class="text-xs text-slate-400">件</p>
+    </div>
+  </section>
+
+  <!-- Alert -->
+  <section id="alert-section" class="hidden bg-amber-50 border-l-4 border-amber-500 p-3 rounded">
+    <p class="font-semibold text-amber-800 text-sm">ベースライン逸脱アラート</p>
+    <p id="alert-msg" class="text-xs text-amber-700 mt-1"></p>
+  </section>
+
+  <!-- Chart -->
+  <section class="bg-white rounded-lg shadow-sm border border-slate-200 p-4">
+    <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+      <h2 class="font-semibold">30 日折れ線グラフ</h2>
+      <div class="text-xs flex flex-wrap gap-2">
+        <span><span class="inline-block w-3 h-3 align-middle" style="background:#10b981"></span> 健康域内</span>
+        <span><span class="inline-block w-3 h-3 align-middle" style="background:#f59e0b"></span> ベース±10%超</span>
+        <span><span class="inline-block w-3 h-3 align-middle" style="background:#ef4444"></span> 健康域外</span>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <svg id="chart" width="900" height="280" role="img" aria-label="安静時心拍 30 日折れ線"></svg>
+    </div>
+  </section>
+
+  <!-- Weekly avg -->
+  <section class="bg-white rounded-lg shadow-sm border border-slate-200 p-4">
+    <h2 class="font-semibold mb-3">週次平均</h2>
+    <div id="weekly-list" class="text-sm space-y-1"></div>
+  </section>
+
+  <!-- Records list -->
+  <section class="bg-white rounded-lg shadow-sm border border-slate-200 p-4">
+    <h2 class="font-semibold mb-3">記録一覧 (新しい順)</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-100 text-slate-600 text-xs">
+          <tr>
+            <th class="text-left px-2 py-1.5">日付</th>
+            <th class="text-right px-2 py-1.5">bpm</th>
+            <th class="text-left px-2 py-1.5">判定</th>
+            <th class="text-left px-2 py-1.5">メモ</th>
+            <th class="text-center px-2 py-1.5">操作</th>
+          </tr>
+        </thead>
+        <tbody id="records-tbody"></tbody>
+      </table>
+    </div>
+    <p id="empty-msg" class="text-center text-slate-400 text-sm py-6 hidden">記録がありません</p>
+  </section>
+
+  <!-- Actions -->
+  <section class="bg-white rounded-lg shadow-sm border border-slate-200 p-4">
+    <h2 class="font-semibold mb-3">データ操作</h2>
+    <div class="flex flex-wrap gap-2">
+      <button id="btn-export" class="bg-slate-700 hover:bg-slate-800 text-white text-sm rounded px-3 py-1.5">CSV エクスポート</button>
+      <button id="btn-reset" class="bg-red-100 hover:bg-red-200 text-red-700 text-sm rounded px-3 py-1.5 ml-auto">全データリセット</button>
+    </div>
+  </section>
+
+</main>
+
+<footer class="text-center text-xs text-slate-500 py-6">ローカル処理のみ・外部送信なし</footer>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'app628_records';
+  const HEALTHY_MIN = 60, HEALTHY_MAX = 100;
+  let records = [];
+
+  function load() {
+    try { records = JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch (e) { records = []; }
+  }
+  function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function fmtDate(d) {
+    const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dd}`;
+  }
+  function parseDate(s) { const d = new Date(s); d.setHours(0,0,0,0); return d; }
+
+  function addRecord(rec) { rec.id = uid(); records.push(rec); save(); render(); }
+  function deleteRecord(id) { records = records.filter(r => r.id !== id); save(); render(); }
+  function resetAll() {
+    if (!confirm('全データを削除します。よろしいですか？')) return;
+    records = []; save(); render();
+  }
+
+  function getBaseline() {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const d14 = new Date(today); d14.setDate(today.getDate() - 13);
+    const w = records.filter(r => {
+      const rd = parseDate(r.date);
+      return rd >= d14 && rd <= today;
+    });
+    if (w.length === 0) return null;
+    return w.reduce((s, r) => s + r.bpm, 0) / w.length;
+  }
+
+  function classify(bpm, baseline) {
+    const outOfHealthy = bpm < HEALTHY_MIN || bpm > HEALTHY_MAX;
+    let outOfBaseline = false;
+    if (baseline != null) {
+      const dev = Math.abs(bpm - baseline) / baseline;
+      outOfBaseline = dev > 0.10;
+    }
+    if (outOfHealthy) return { color: '#ef4444', label: '健康域外', class: 'text-red-600' };
+    if (outOfBaseline) return { color: '#f59e0b', label: 'ベース±10%超', class: 'text-amber-600' };
+    return { color: '#10b981', label: '健康域内', class: 'text-emerald-700' };
+  }
+
+  function render() {
+    const baseline = getBaseline();
+    renderSummary(baseline);
+    renderAlert(baseline);
+    renderChart(baseline);
+    renderWeekly();
+    renderTable(baseline);
+  }
+
+  function renderSummary(baseline) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const d30 = new Date(today); d30.setDate(today.getDate() - 29);
+    const d7 = new Date(today); d7.setDate(today.getDate() - 6);
+    const w30 = records.filter(r => { const rd = parseDate(r.date); return rd >= d30 && rd <= today; });
+    const w7 = records.filter(r => { const rd = parseDate(r.date); return rd >= d7 && rd <= today; });
+    document.getElementById('sum-30avg').textContent = w30.length ? (w30.reduce((s, r) => s + r.bpm, 0) / w30.length).toFixed(1) : '—';
+    document.getElementById('sum-7avg').textContent = w7.length ? (w7.reduce((s, r) => s + r.bpm, 0) / w7.length).toFixed(1) : '—';
+    document.getElementById('sum-baseline').textContent = baseline != null ? baseline.toFixed(1) : '—';
+    document.getElementById('sum-count').textContent = w30.length;
+  }
+
+  function renderAlert(baseline) {
+    const sect = document.getElementById('alert-section');
+    const msgEl = document.getElementById('alert-msg');
+    if (records.length === 0 || baseline == null) { sect.classList.add('hidden'); return; }
+    const today = new Date(); today.setHours(0,0,0,0);
+    const todayKey = fmtDate(today);
+    const todayRecs = records.filter(r => r.date === todayKey);
+    if (todayRecs.length === 0) { sect.classList.add('hidden'); return; }
+    const latest = todayRecs[todayRecs.length - 1];
+    const dev = ((latest.bpm - baseline) / baseline) * 100;
+    if (Math.abs(dev) > 10) {
+      sect.classList.remove('hidden');
+      msgEl.textContent = `本日の最新記録 ${latest.bpm} bpm は 14 日ベースライン ${baseline.toFixed(1)} bpm から ${dev.toFixed(1)}% 逸脱しています。ストレス・カフェイン・睡眠・運動直後など要因をご確認ください。`;
+    } else {
+      sect.classList.add('hidden');
+    }
+  }
+
+  function renderChart(baseline) {
+    const svg = document.getElementById('chart');
+    const W = 900, H = 280, padL = 45, padR = 20, padT = 20, padB = 40;
+    const innerW = W - padL - padR, innerH = H - padT - padB;
+    const today = new Date(); today.setHours(0,0,0,0);
+    const days = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(today); d.setDate(today.getDate() - i);
+      days.push(fmtDate(d));
+    }
+    const yMin = 40, yMax = 130;
+    const xStep = innerW / 29;
+    const yFor = v => padT + innerH - ((Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin)) * innerH;
+    const xFor = i => padL + i * xStep;
+
+    let s = '';
+    // healthy band
+    s += `<rect x="${padL}" y="${yFor(HEALTHY_MAX)}" width="${innerW}" height="${yFor(HEALTHY_MIN) - yFor(HEALTHY_MAX)}" fill="#10b981" fill-opacity="0.06"/>`;
+    s += `<text x="${W - padR - 4}" y="${yFor(HEALTHY_MAX) + 11}" font-size="9" fill="#059669" text-anchor="end">健康域 ${HEALTHY_MIN}-${HEALTHY_MAX}</text>`;
+    // grid + labels
+    for (let v = 40; v <= 130; v += 10) {
+      const y = yFor(v);
+      s += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e5e7eb"/>`;
+      s += `<text x="${padL - 6}" y="${y + 4}" font-size="10" fill="#64748b" text-anchor="end">${v}</text>`;
+    }
+    // baseline
+    if (baseline != null) {
+      const yb = yFor(baseline);
+      s += `<line x1="${padL}" y1="${yb}" x2="${W - padR}" y2="${yb}" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+      s += `<text x="${padL + 4}" y="${yb - 3}" font-size="9" fill="#4f46e5">ベース ${baseline.toFixed(1)}</text>`;
+      const yhi = yFor(baseline * 1.10), ylo = yFor(baseline * 0.90);
+      s += `<line x1="${padL}" y1="${yhi}" x2="${W - padR}" y2="${yhi}" stroke="#a5b4fc" stroke-dasharray="2 3"/>`;
+      s += `<line x1="${padL}" y1="${ylo}" x2="${W - padR}" y2="${ylo}" stroke="#a5b4fc" stroke-dasharray="2 3"/>`;
+    }
+    // x labels
+    days.forEach((d, i) => {
+      if (i % 5 === 0 || i === 29) {
+        const x = xFor(i);
+        s += `<text x="${x}" y="${H - padB + 14}" font-size="9" fill="#64748b" text-anchor="middle">${d.slice(5)}</text>`;
+      }
+    });
+    // axes
+    s += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#94a3b8"/>`;
+    s += `<line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#94a3b8"/>`;
+    // data points
+    const pts = [];
+    days.forEach((d, i) => {
+      const dayRecs = records.filter(r => r.date === d);
+      if (dayRecs.length > 0) {
+        const avg = dayRecs.reduce((sum, r) => sum + r.bpm, 0) / dayRecs.length;
+        pts.push({ x: xFor(i), y: yFor(avg), val: avg });
+      }
+    });
+    if (pts.length > 0) {
+      const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      s += `<path d="${path}" stroke="#475569" stroke-width="1.5" fill="none"/>`;
+      pts.forEach(p => {
+        const c = classify(p.val, baseline);
+        s += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="${c.color}" stroke="#fff" stroke-width="1"><title>${p.val.toFixed(0)} bpm (${c.label})</title></circle>`;
+      });
+    }
+    svg.innerHTML = s;
+  }
+
+  function renderWeekly() {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const weeks = [];
+    for (let w = 0; w < 5; w++) {
+      const end = new Date(today); end.setDate(today.getDate() - w * 7);
+      const start = new Date(end); start.setDate(end.getDate() - 6);
+      const recs = records.filter(r => { const rd = parseDate(r.date); return rd >= start && rd <= end; });
+      if (recs.length > 0 || w === 0) {
+        const avg = recs.length ? (recs.reduce((s, r) => s + r.bpm, 0) / recs.length).toFixed(1) : '—';
+        weeks.push({ label: `${fmtDate(start)} 〜 ${fmtDate(end)}`, avg, n: recs.length });
+      }
+    }
+    document.getElementById('weekly-list').innerHTML = weeks.map(w =>
+      `<div class="flex justify-between border-b border-slate-100 pb-1">
+        <span class="text-slate-600 text-xs">${w.label}</span>
+        <span><b>${w.avg}</b> bpm <span class="text-slate-400 text-xs">(n=${w.n})</span></span>
+      </div>`
+    ).join('') || '<p class="text-slate-400 text-sm">記録なし</p>';
+  }
+
+  function renderTable(baseline) {
+    const tbody = document.getElementById('records-tbody');
+    const empty = document.getElementById('empty-msg');
+    const sorted = [...records].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    if (sorted.length === 0) { tbody.innerHTML = ''; empty.classList.remove('hidden'); return; }
+    empty.classList.add('hidden');
+    tbody.innerHTML = sorted.map(r => {
+      const c = classify(r.bpm, baseline);
+      return `<tr class="border-t border-slate-100">
+        <td class="px-2 py-1.5">${r.date}</td>
+        <td class="px-2 py-1.5 text-right font-mono">${r.bpm}</td>
+        <td class="px-2 py-1.5 ${c.class}">● ${c.label}</td>
+        <td class="px-2 py-1.5 text-slate-600">${escapeHtml(r.memo || '')}</td>
+        <td class="px-2 py-1.5 text-center"><button data-del="${r.id}" class="text-red-500 hover:text-red-700 text-xs" aria-label="削除">削除</button></td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('button[data-del]').forEach(btn => {
+      btn.addEventListener('click', () => deleteRecord(btn.dataset.del));
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  function exportCSV() {
+    const header = 'date,bpm,memo\n';
+    const rows = records.map(r => {
+      const memo = (r.memo || '').replace(/"/g, '""');
+      return `${r.date},${r.bpm},"${memo}"`;
+    }).join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `heart-rate-${fmtDate(new Date())}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  document.getElementById('entry-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const date = document.getElementById('f-date').value;
+    const bpm = parseInt(document.getElementById('f-bpm').value, 10);
+    const memo = document.getElementById('f-memo').value.trim();
+    if (!date || !isFinite(bpm) || bpm < 20 || bpm > 220) return;
+    addRecord({ date, bpm, memo });
+    document.getElementById('f-bpm').value = '';
+    document.getElementById('f-memo').value = '';
+  });
+  document.getElementById('btn-export').addEventListener('click', exportCSV);
+  document.getElementById('btn-reset').addEventListener('click', resetAll);
+
+  document.getElementById('f-date').value = fmtDate(new Date());
+  load();
+  render();
+})();
+</script>
+</body>
+</html>
